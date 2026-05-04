@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.pyo
+.env
+agenttrace.db
+agenttrace/ui_dist/
+node_modules/
+.pytest_cache/
+*.egg-info/
+dist/
