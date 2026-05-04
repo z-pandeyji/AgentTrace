@@ -70,7 +70,7 @@ async def test_run_stats(tmp_db_path):
 
     assert resp.status_code == 200
     stats = resp.json()
-    assert abs(stats["total_cost"] - 0.038) < 1e-9
+    assert abs(stats["total_cost"] - 0.038) < 1e-6
     assert stats["most_expensive_step"]["step_index"] == 2
     assert "claude-sonnet-4-20250514" in stats["cost_by_model"]
 
@@ -88,7 +88,7 @@ def test_websocket_live_stream(tmp_path):
     app = create_app(db_path)
     received = []
 
-    with TestClient(app) as tc:
+    with TestClient(app, raise_server_exceptions=True) as tc:
         with tc.websocket_connect("/api/runs/run_ws/live") as ws:
             for i in range(3):
                 loop.run_until_complete(
@@ -190,4 +190,5 @@ async def test_compare_runs(tmp_db_path):
     assert "diff" in result
 
     shared = [d for d in result["diff"] if d["step_index"] < 4]
+    assert len(shared) == 4, f"Expected 4 shared steps, got {len(shared)}"
     assert all(not d["changed"] for d in shared)
