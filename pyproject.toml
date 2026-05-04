@@ -29,3 +29,6 @@ dev = [
     "pytest>=8.0",
     "anyio[trio]>=4.4",
 ]
+
+[tool.pytest.ini_options]
+anyio_mode = "auto"
