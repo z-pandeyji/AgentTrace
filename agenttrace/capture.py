@@ -64,8 +64,9 @@ def reset() -> None:
 # ─── Background writer ────────────────────────────────────────────────────────
 
 def _writer_loop() -> None:
-    conn = sqlite3.connect(_db_path)
+    conn = sqlite3.connect(_db_path, timeout=10.0)
     conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=10000")
     while True:
         try:
             item = _write_queue.get(timeout=0.1)
@@ -77,10 +78,22 @@ def _writer_loop() -> None:
                 conn.commit()
             except Exception as e:
                 logger.warning("agenttrace write error: %s", e)
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
             _write_queue.task_done()
         except queue.Empty:
             continue
     conn.close()
+
+
+def _safe_json(obj):
+    """json.dumps with a fallback str() for non-serializable values."""
+    try:
+        return json.dumps(obj)
+    except (TypeError, ValueError):
+        return json.dumps(obj, default=str)
 
 
 def _do_write(conn: sqlite3.Connection, item: dict) -> None:
@@ -99,8 +112,8 @@ def _do_write(conn: sqlite3.Connection, item: dict) -> None:
             item["step_index"],
             item["type"],
             item.get("model"),
-            json.dumps(item["input"]) if item.get("input") is not None else None,
-            json.dumps(item["output"]) if item.get("output") is not None else None,
+            _safe_json(item["input"]) if item.get("input") is not None else None,
+            _safe_json(item["output"]) if item.get("output") is not None else None,
             item.get("tokens_in", 0),
             item.get("tokens_out", 0),
             item.get("cost_usd", 0.0),
@@ -127,7 +140,7 @@ def _do_write(conn: sqlite3.Connection, item: dict) -> None:
                VALUES (?,?,?,?,?,?,0,0,0,0,'success',?)""",
             (child_id, item["run_id"], step_id,
              child["step_index"], "tool_call",
-             json.dumps(child["input"]), now),
+             _safe_json(child["input"]), now),
         )
         conn.execute(
             "UPDATE runs SET total_steps=total_steps+1 WHERE id=?",
