@@ -199,7 +199,7 @@ async def test_async_write_no_blocking(tmp_db_path, monkeypatch):
     cap.reset()
 
 
-def test_concurrent_runs_isolated(tmp_db_path, monkeypatch):
+def test_concurrent_runs_isolated(tmp_db_path_sync, monkeypatch):
     """TC-06: Two agent threads each make 5 calls; no step cross-contaminates run_id."""
     import asyncio
     import anthropic
@@ -208,11 +208,11 @@ def test_concurrent_runs_isolated(tmp_db_path, monkeypatch):
     from agenttrace.store import init_db, create_run, get_steps
 
     loop = asyncio.new_event_loop()
-    db = loop.run_until_complete(init_db(tmp_db_path))
+    db = loop.run_until_complete(init_db(tmp_db_path_sync))
     loop.run_until_complete(create_run(db, "run_A", "Thread A"))
     loop.run_until_complete(create_run(db, "run_B", "Thread B"))
 
-    cap.setup(tmp_db_path)
+    cap.setup(tmp_db_path_sync)
     cap.patch_anthropic()
     monkeypatch.setattr(cap, "_original_anthropic_create",
                         lambda *a, **kw: make_anthropic_response(tokens_in=10, tokens_out=5))

@@ -17,6 +17,22 @@ async def tmp_db_path(tmp_path):
 
 
 @pytest.fixture
+def tmp_db_path_sync(tmp_path):
+    """Sync fixture: initialise schema, return path string. For use by sync tests."""
+    import asyncio
+    from agenttrace.store import init_db
+
+    db_path = str(tmp_path / "test.db")
+
+    async def _init():
+        db = await init_db(db_path)
+        await db.close()
+
+    asyncio.run(_init())
+    return db_path
+
+
+@pytest.fixture
 async def trace_db(tmp_db_path):
     """Open aiosqlite connection to a fresh DB."""
     db = await aiosqlite.connect(tmp_db_path)
