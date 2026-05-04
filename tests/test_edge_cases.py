@@ -17,6 +17,7 @@ async def test_large_prompt_stored(trace_db):
     )
 
     full = await get_step_full(trace_db, "run_027", 0)
+    assert full is not None, "get_step_full returned None"
     import json
     stored_input = json.loads(full["input"])
     assert len(stored_input["messages"][0]["content"]) == 100_000
@@ -64,12 +65,13 @@ def test_rapid_fire_calls(tmp_db_path_sync, monkeypatch):
     ctx.end_run("run_029")
     cap.flush()
 
-    steps = loop.run_until_complete(get_steps(db, "run_029"))
-    assert len(steps) == 100, f"Expected 100 steps, got {len(steps)}"
-
-    loop.run_until_complete(db.close())
-    loop.close()
-    cap.reset()
+    try:
+        steps = loop.run_until_complete(get_steps(db, "run_029"))
+        assert len(steps) == 100, f"Expected 100 steps, got {len(steps)}"
+    finally:
+        loop.run_until_complete(db.close())
+        loop.close()
+        cap.reset()
 
 
 def test_db_auto_created(tmp_path):
@@ -133,9 +135,11 @@ def test_disk_full_graceful(tmp_db_path_sync, monkeypatch, caplog):
 
     assert response is not None, "LLM call must succeed even if write fails"
     assert any(
-        "space" in r.message.lower() or "error" in r.message.lower()
+        r.name == "agenttrace.capture"
+        and ("space" in r.message.lower() or "oserror" in r.message.lower()
+             or "error" in r.message.lower())
         for r in caplog.records
-    ), "Warning must be logged on write failure"
+    ), "Warning must be logged on write failure from agenttrace.capture"
 
     cap.reset()
 
@@ -180,8 +184,9 @@ def test_double_import_safe(tmp_db_path_sync, monkeypatch):
     ctx.end_run("run_032")
     cap.flush()
 
-    assert write_count[0] == 1, f"Expected 1 write, got {write_count[0]} (double-patching?)"
-
-    loop.run_until_complete(db.close())
-    loop.close()
-    cap.reset()
+    try:
+        assert write_count[0] == 1, f"Expected 1 write, got {write_count[0]} (double-patching?)"
+    finally:
+        loop.run_until_complete(db.close())
+        loop.close()
+        cap.reset()
