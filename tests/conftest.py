@@ -4,6 +4,11 @@ import aiosqlite
 from unittest.mock import MagicMock
 
 
+@pytest.fixture(params=["asyncio"])
+def anyio_backend(request):
+    return request.param
+
+
 # ─── DB fixtures ──────────────────────────────────────────────────────────────
 
 @pytest.fixture
