@@ -11,5 +11,7 @@ dist/
 
 # Not uploaded to GitHub
 docs/
-DOCS.md
-AGENTTRACE.md
+demo/
+*.db
+!agenttrace.db
+

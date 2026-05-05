@@ -107,23 +107,61 @@ def create_app(db_path: str) -> FastAPI:
         db = await get_db()
         steps_a = await get_steps(db, run_a)
         steps_b = await get_steps(db, run_b)
+        run_b_meta = await get_run(db, run_b)
+
+        # If run_b is a fork of run_a, steps before the fork point are identical
+        # replayed copies — mark them unchanged; steps at or after fork_step_index
+        # are genuinely new (different prompt / output).
+        fork_step_index = run_b_meta.get("fork_step_index") if run_b_meta else None
+        is_fork_of_a = (
+            run_b_meta.get("source_fork_id") == run_a if run_b_meta else False
+        )
+
         max_idx = max(
             (s["step_index"] for s in steps_a + steps_b), default=-1
         )
-        def _norm_status(status):
-            # Treat 'replayed' (copied fork steps) as equivalent to 'success'
-            return "success" if status == "replayed" else status
 
         diff = []
         for i in range(max_idx + 1):
             a = next((s for s in steps_a if s["step_index"] == i), None)
             b = next((s for s in steps_b if s["step_index"] == i), None)
-            if a is None or b is None:
+
+            if is_fork_of_a and fork_step_index is not None:
+                # Pre-fork: replayed copies are always identical to original
+                # At/after fork: always different (new prompt, new output)
+                changed = i >= fork_step_index
+            elif a is None or b is None:
                 changed = True
             else:
-                changed = _norm_status(a["status"]) != _norm_status(b["status"])
-            diff.append({"step_index": i, "changed": changed})
-        return {"steps_a": steps_a, "steps_b": steps_b, "diff": diff}
+                # Treat 'replayed' same as 'success' for generic comparison
+                def _norm(s): return "success" if s in ("success", "replayed") else s
+                changed = _norm(a["status"]) != _norm(b["status"])
+
+            diff.append({
+                "step_index": i,
+                "changed": changed,
+                "replayed": b is not None and b.get("status") == "replayed",
+            })
+
+        cost_a = sum(s.get("cost_usd", 0) for s in steps_a)
+        cost_b = sum(s.get("cost_usd", 0) for s in steps_b)
+        replayed_cost = sum(
+            s.get("cost_usd", 0) for s in steps_b if s.get("status") == "replayed"
+        )
+
+        return {
+            "steps_a": steps_a,
+            "steps_b": steps_b,
+            "diff": diff,
+            "fork_step_index": fork_step_index,
+            "summary": {
+                "cost_a": round(cost_a, 6),
+                "cost_b": round(cost_b, 6),
+                "replayed_steps": len([d for d in diff if d["replayed"]]),
+                "replayed_cost_saved": round(replayed_cost, 6),
+                "cost_delta": round(cost_b - cost_a, 6),
+            },
+        }
 
     @app.websocket("/api/runs/{run_id}/live")
     async def ws_live(websocket: WebSocket, run_id: str):
