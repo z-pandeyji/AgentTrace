@@ -36,7 +36,7 @@ export default function App() {
           onSelect={setSelectedStep}
           runId={selectedRun?.id}
         />
-        <StepDetail step={selectedStep} />
+        <StepDetail step={selectedStep} runId={selectedRun?.id} />
       </div>
     </div>
   );
