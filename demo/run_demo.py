@@ -62,7 +62,8 @@ STEPS = [
     "Final review and output.",
 ]
 
-DB_PATH = "agenttrace_demo.db"
+import os, tempfile as _tmp
+DB_PATH = os.environ.get("DEMO_DB", "agenttrace_demo.db")
 RUN_ID = f"demo-{uuid.uuid4().hex[:8]}"
 RUN_NAME = "AI Safety Research — 2026 Report"
 
@@ -99,7 +100,7 @@ def _mock_create(self, *args, **kwargs):
 anthropic.resources.messages.Messages.create = _mock_create
 
 import agenttrace
-from agenttrace.capture import setup, flush
+from agenttrace.capture import setup, patch_anthropic, flush, reset
 from agenttrace.context import start_run, end_run
 from agenttrace.store import init_db, create_run, complete_run
 
@@ -114,7 +115,8 @@ async def main():
     print(f"{'='*60}\n")
 
     db = await init_db(DB_PATH)
-    setup(DB_PATH)
+    setup(DB_PATH)       # start background write thread
+    patch_anthropic()    # wrap the (already-mocked) Anthropic create method
     await create_run(db, RUN_ID, RUN_NAME)
     start_run(RUN_ID)
 
@@ -149,7 +151,8 @@ async def main():
     end_run(RUN_ID)
     final_status = "error" if failed_at is not None else "success"
     await complete_run(db, RUN_ID, final_status)
-    flush()
+    flush()          # wait for all background writes to commit
+    reset()          # restore original SDK method
     await db.close()
 
     print(f"\n{'='*60}")
